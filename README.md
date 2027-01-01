@@ -58,3 +58,8 @@ task test:api
 
 ## Preview
 ![FizzBuzz](preview.gif)
+
+## How a change reaches main
+
+Pull requests go to `develop`. `main` moves only by a promotion the owner orders
+([kodflow/post-commit](https://github.com/kodflow/post-commit/blob/main/flow/README.md)).
