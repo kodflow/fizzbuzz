@@ -1,0 +1,70 @@
+# What quick.yml, ci.yml and release.yml run, written once.
+name: checks
+
+on:
+  workflow_call:
+    secrets:
+      GITGUARDIAN_API_KEY:
+        description: Reads GitGuardian's verdict on the commits.
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  Tests:
+    name: Tests
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      
+      - name: Setup Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: 1.22.x
+
+      - name: Install Task
+        uses: arduino/setup-task@b91d5d2c96a56797b48ac1e0e89220bf64044611 # v2.0.0
+        with:
+          version: 3.x
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup gotestsum
+        run: go install gotest.tools/gotestsum@latest
+
+      - name: Run all the tests and code checks
+        run: task test
+
+      - name: Upload project to Artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          if-no-files-found: error
+          name: project
+          path: .
+
+  Analyze:
+    name: Analyze
+    timeout-minutes: 10
+    needs: Tests
+    runs-on: ubuntu-latest
+    steps:
+      # A real checkout, not the Tests artifact: upload-artifact does not
+      # carry .git/, so ggshield used to abort with "Not a git directory".
+      # fetch-depth: 0 because ggshield scans the commit range.
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: GitGuardian
+        uses: GitGuardian/ggshield/actions/secret@a698c1ee4095620fe9c7ee626860a3dfc5ad02a8 # v1.25.0
+        env:
+          GITHUB_PUSH_BEFORE_SHA: ${{ github.event.before }}
+          GITHUB_PUSH_BASE_SHA: ${{ github.event.base_ref }}
+          GITHUB_PULL_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GITHUB_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GITGUARDIAN_API_KEY: ${{ secrets.GITGUARDIAN_API_KEY }}
